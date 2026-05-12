@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Moustafa & Bassant Wedding</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <script defer src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Amiri:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
   <style>
     html, body {
@@ -94,7 +94,7 @@
     @keyframes letterRise {
       0%   { transform: translate(-50%, -50%) scale(0.95); opacity: 0; }
       20%  { opacity: 1; }
-      100% { transform: translate(-50%, calc(-50% - var(--letter-rise, 180px))) scale(1.05); opacity: 1; }
+      100% { transform: translate(-50%, calc(-50% - 168px)) scale(1.05); opacity: 1; }
     }
 
     @keyframes envelopeFadeOut {
@@ -125,7 +125,6 @@
     }
 
     .letter-card {
-      --letter-rise: 180px;
       position: absolute;
       left: 50%;
       top: 50%;
@@ -503,7 +502,19 @@
       .countdown-num { font-size: 1.8rem; }
       .beach-section { background-attachment: scroll; min-height: 700px; }
       .ornament-frame { inset: 20px; }
-      .letter-card { --letter-rise: 120px; }
+      /* Animated filter stacks are a common iOS GPU / tab-kill trigger */
+      .envelope-glow {
+        animation: none;
+        filter: drop-shadow(0 14px 28px rgba(26, 77, 122, 0.12));
+      }
+      .monogram-bg {
+        animation-duration: 10s;
+      }
+      @keyframes letterRise {
+        0%   { transform: translate(-50%, -50%) scale(0.95); opacity: 0; }
+        20%  { opacity: 1; }
+        100% { transform: translate(-50%, calc(-50% - 112px)) scale(1.05); opacity: 1; }
+      }
     }
   </style>
 </head>
@@ -925,36 +936,44 @@
     // ============ ENVELOPE OPEN ON CLICK ============
     const envelopeTrigger = document.getElementById('envelope-trigger');
     let envelopeOpened = false;
-    envelopeTrigger.addEventListener('click', () => {
-      if (envelopeOpened) return;
-      envelopeOpened = true;
-      envelopeTrigger.classList.add('envelope-opened');
+    if (envelopeTrigger) {
+      envelopeTrigger.addEventListener('click', () => {
+        if (envelopeOpened) return;
+        envelopeOpened = true;
+        envelopeTrigger.classList.add('envelope-opened');
 
-      // After the letter rises, scroll smoothly to the next section
-      setTimeout(() => {
-        const nextSection = document.getElementById('intro-after-envelope')
-          || document.querySelector('section:nth-of-type(2)');
-        if (nextSection) {
-          nextSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      }, 2400);
-    });
+        setTimeout(() => {
+          const nextSection = document.getElementById('intro-after-envelope')
+            || document.querySelector('section:nth-of-type(2)');
+          if (nextSection) {
+            try {
+              nextSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } catch (e) {
+              nextSection.scrollIntoView(true);
+            }
+          }
+        }, 2400);
+      });
+    }
 
     // ============ SCROLL REVEAL OBSERVER ============
     const revealEls = document.querySelectorAll('.reveal, .reveal-left, .reveal-right, .reveal-zoom');
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible');
-          // unobserve once revealed
-          observer.unobserve(entry.target);
-        }
+    if ('IntersectionObserver' in window && revealEls.length) {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      }, {
+        threshold: 0.12,
+        rootMargin: '0px 0px -24px 0px'
       });
-    }, {
-      threshold: 0.15,
-      rootMargin: '0px 0px -50px 0px'
-    });
-    revealEls.forEach(el => observer.observe(el));
+      revealEls.forEach((el) => observer.observe(el));
+    } else {
+      revealEls.forEach((el) => el.classList.add('is-visible'));
+    }
 
     // ============ COUNTDOWN TIMER WITH FLIP ANIMATION ============
     let prevValues = { days: '', hours: '', minutes: '', seconds: '' };
@@ -970,14 +989,12 @@
 
       const setIfChanged = (id, val, key) => {
         const el = document.getElementById(id);
-        if (prevValues[key] !== val) {
-          el.textContent = val;
-          el.classList.remove('flip');
-          // force reflow then add for animation re-trigger
-          void el.offsetWidth;
-          el.classList.add('flip');
-          prevValues[key] = val;
-        }
+        if (!el || prevValues[key] === val) return;
+        el.textContent = val;
+        el.classList.remove('flip');
+        void el.offsetWidth;
+        el.classList.add('flip');
+        prevValues[key] = val;
       };
       setIfChanged('days', days, 'days');
       setIfChanged('hours', hours, 'hours');
@@ -987,9 +1004,12 @@
     updateCountdown();
     setInterval(updateCountdown, 1000);
 
-    // ============ FLOATING PETALS ============
+    // ============ FLOATING PETALS (desktop only — fixed layers + timers stress iOS) ============
     const petals = ['🌸', '✨', '🌿', '🤍'];
+    const allowPetals = window.matchMedia('(min-width: 769px)').matches
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     function createPetal() {
+      if (document.querySelectorAll('.petal').length > 8) return;
       const petal = document.createElement('div');
       petal.className = 'petal';
       petal.textContent = petals[Math.floor(Math.random() * petals.length)];
@@ -998,11 +1018,15 @@
       petal.style.animationDuration = duration + 's';
       petal.style.animationDelay = Math.random() * 1 + 's';
       document.body.appendChild(petal);
-      setTimeout(() => petal.remove(), (duration + 1) * 1000);
+      setTimeout(() => { petal.remove(); }, (duration + 1) * 1000);
     }
-    setInterval(createPetal, 800);
+    if (allowPetals) {
+      setInterval(createPetal, 2000);
+    }
 
-    lucide.createIcons();
+    if (typeof lucide !== 'undefined' && lucide.createIcons) {
+      try { lucide.createIcons(); } catch (e) { /* ignore icon init failures */ }
+    }
   </script>
 </body>
 </html>
